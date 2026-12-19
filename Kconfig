@@ -1,0 +1,21 @@
+config ZMK_ROKIBO_TRACKBALL
+    bool
+    default y
+    depends on DT_HAS_ROKIBO_INPUT_PROCESSOR_TRACKBALL_ENABLED
+    help
+      Input processor that turns trackball motion into scrolling on the
+      layers selected for scrolling.
+
+config ZMK_ROKIBO_TRACKBALL_STUDIO_RPC
+    bool "Edit the Rokibo trackball settings over custom Studio RPC"
+    depends on ZMK_ROKIBO_TRACKBALL && ZMK_STUDIO && ZMK_CUSTOM_SETTINGS
+    help
+      Store the scroll settings with zmk-feature-custom-settings and expose
+      them through the rokibo__trackball Studio subsystem.
+
+config ZMK_ROKIBO_TRACKBALL_TEST
+    bool "Run the trackball RPC test at startup"
+    depends on ZMK_ROKIBO_TRACKBALL_STUDIO_RPC
+    help
+      Test only. Calls the Studio RPC handler once custom settings are loaded
+      and logs the results.

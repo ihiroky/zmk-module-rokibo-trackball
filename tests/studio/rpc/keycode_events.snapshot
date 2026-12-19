@@ -1,0 +1,8 @@
+PASS: get info reports the devicetree settings
+PASS: set rejects a layer the keymap does not have
+PASS: set changes the settings in RAM
+PASS: the processor uses the new settings
+STORE: custom_settings/rokibo__trackball/scroll_layers (4 bytes)
+STORE: custom_settings/rokibo__trackball/scroll_tick (4 bytes)
+STORE: custom_settings/rokibo__trackball/invert_scroll_x (1 bytes)
+PASS: save stores the changes
