@@ -104,13 +104,13 @@ static void run(void) {
 
     req.request_type.set_config.config.scroll_layers = BIT(0) | BIT(1);
     EXPECT(call(&req, &resp) && info->unsaved && info->config.scroll_layers == 3 &&
-               info->config.scroll_tick == 8 && !info->config.invert_scroll_x &&
+               info->config.scroll_tick == 16 && info->config.invert_scroll_x &&
                info->defaults.scroll_tick == 16,
-           "set changes the settings in RAM");
+           "set changes only the scroll layers in RAM");
 
     struct rokibo_trackball_settings applied;
     rokibo_trackball_get_settings(&applied);
-    EXPECT(applied.scroll_layers == 3 && applied.scroll_tick == 8 && !applied.invert_scroll_x,
+    EXPECT(applied.scroll_layers == 3 && applied.scroll_tick == 16 && applied.invert_scroll_x,
            "the processor uses the new settings");
 
     req = (Request){.which_request_type = rokibo_trackball_Request_save_tag};

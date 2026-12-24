@@ -15,6 +15,7 @@
 #include <drivers/input_processor.h>
 #include <zephyr/dt-bindings/input/input-event-codes.h>
 #include <zephyr/kernel.h>
+#include <zephyr/sys/atomic.h>
 #include <zmk/keymap.h>
 
 #include <rokibo/trackball/trackball.h>
@@ -32,23 +33,22 @@ static const struct rokibo_trackball_settings defaults = {
     .invert_scroll_x = DT_INST_PROP(0, invert_scroll_x),
 };
 
-static struct k_spinlock settings_lock;
-static struct rokibo_trackball_settings current = defaults;
+static atomic_t scroll_layers = ATOMIC_INIT(DEFAULT_SCROLL_LAYERS(0));
 
 void rokibo_trackball_get_defaults(struct rokibo_trackball_settings *settings) {
     *settings = defaults;
 }
 
 void rokibo_trackball_get_settings(struct rokibo_trackball_settings *settings) {
-    K_SPINLOCK(&settings_lock) { *settings = current; }
+    *settings = defaults;
+    settings->scroll_layers = (uint32_t)atomic_get(&scroll_layers);
 }
 
 int rokibo_trackball_set_settings(const struct rokibo_trackball_settings *settings) {
-    if (settings->scroll_tick < 1 || settings->scroll_tick > INT16_MAX ||
-        (settings->scroll_layers & ~BIT_MASK(ZMK_KEYMAP_LAYERS_LEN)) != 0) {
+    if ((settings->scroll_layers & ~BIT_MASK(ZMK_KEYMAP_LAYERS_LEN)) != 0) {
         return -EINVAL;
     }
-    K_SPINLOCK(&settings_lock) { current = *settings; }
+    atomic_set(&scroll_layers, settings->scroll_layers);
     return 0;
 }
 
@@ -67,15 +67,12 @@ static int handle_motion(const struct device *dev, struct input_event *event, ui
         return ZMK_INPUT_PROC_CONTINUE;
     }
 
-    struct rokibo_trackball_settings settings;
-    rokibo_trackball_get_settings(&settings);
-
     // X and Y arrive separately. Use one mode until the end of each motion report.
     if (!data->awaiting_sync || event->code == INPUT_REL_X) {
         zmk_keymap_layer_id_t layer =
             zmk_keymap_layer_index_to_id(zmk_keymap_highest_layer_active());
         bool scrolling =
-            layer < ZMK_KEYMAP_LAYERS_LEN && (settings.scroll_layers & BIT(layer)) != 0;
+            layer < ZMK_KEYMAP_LAYERS_LEN && (atomic_get(&scroll_layers) & BIT(layer)) != 0;
         if (data->scrolling != scrolling) {
             data->x = 0;
             data->y = 0;
@@ -97,13 +94,13 @@ static int handle_motion(const struct device *dev, struct input_event *event, ui
         return ZMK_INPUT_PROC_STOP;
     }
 
-    int32_t tick = settings.scroll_tick;
+    int32_t tick = defaults.scroll_tick;
     if (abs(data->y) > tick) {
         event->code = INPUT_REL_WHEEL;
         event->value = data->y > 0 ? -1 : 1;
     } else if (abs(data->x) > tick) {
         event->code = INPUT_REL_HWHEEL;
-        event->value = (data->x > 0) == settings.invert_scroll_x ? 1 : -1;
+        event->value = (data->x > 0) == defaults.invert_scroll_x ? 1 : -1;
     } else {
         return ZMK_INPUT_PROC_STOP;
     }
