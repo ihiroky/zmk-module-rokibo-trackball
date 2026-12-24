@@ -2,8 +2,8 @@
 
 Input processor for the Rokibo trackball. While one of the scroll layers is
 the highest active layer, it turns trackball motion into wheel ticks. The
-scroll layers, the scroll threshold and the horizontal direction can be
-changed from Rokibo Studio.
+scroll layers can be changed from Rokibo Studio. Set the scroll threshold
+and horizontal direction in devicetree.
 
 ## Usage
 
@@ -33,12 +33,13 @@ CONFIG_ZMK_ROKIBO_TRACKBALL_STUDIO_RPC=y
 
 Subsystem `rokibo__trackball`, messages in
 [trackball.proto](proto/rokibo/trackball/trackball.proto). `GetInfo` returns
-the current and devicetree settings; `SetConfig` changes them in RAM; `Save`
-and `Discard` store or drop the change. Changes need an unlocked Studio
-session.
+the current and devicetree settings. `SetConfig` changes the scroll layers
+in RAM. `Save` and `Discard` store or drop the change. Changes need an
+unlocked Studio session.
 
-The settings are custom settings `scroll_layers`, `scroll_tick` and
-`invert_scroll_x` in the `rokibo__trackball` namespace.
+The saved custom setting is `rokibo__trackball/scroll_layers`. The RPC
+continues to report `scroll_tick` and `invert_scroll_x` for older Studio
+clients, using the devicetree values.
 
 ## Tests
 

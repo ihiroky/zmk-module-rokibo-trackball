@@ -58,49 +58,17 @@ ZMK_CUSTOM_SETTING_DEFINE(trackball_scroll_layers, NAMESPACE, "scroll_layers",
                           ZMK_CUSTOM_SETTING_PERMISSION_SECURE,
                           ZMK_CUSTOM_SETTING_RANGE_INT32(0, BIT_MASK(ZMK_KEYMAP_LAYERS_LEN)));
 
-ZMK_CUSTOM_SETTING_DEFINE(trackball_scroll_tick, NAMESPACE, "scroll_tick",
-                          ZMK_CUSTOM_SETTING_VALUE_TYPE_INT32,
-                          ZMK_CUSTOM_SETTING_VALUE_INT32(DT_INST_PROP(0, scroll_tick)),
-                          ZMK_CUSTOM_SETTING_CONFIDENTIALITY_RPC_PUBLIC,
-                          ZMK_CUSTOM_SETTING_PERMISSION_UNSECURE,
-                          ZMK_CUSTOM_SETTING_PERMISSION_SECURE,
-                          ZMK_CUSTOM_SETTING_RANGE_INT32(1, INT16_MAX));
-
-ZMK_CUSTOM_SETTING_DEFINE(trackball_invert_scroll_x, NAMESPACE, "invert_scroll_x",
-                          ZMK_CUSTOM_SETTING_VALUE_TYPE_BOOL,
-                          ZMK_CUSTOM_SETTING_VALUE_BOOL(DT_INST_PROP(0, invert_scroll_x)),
-                          ZMK_CUSTOM_SETTING_CONFIDENTIALITY_RPC_PUBLIC,
-                          ZMK_CUSTOM_SETTING_PERMISSION_UNSECURE,
-                          ZMK_CUSTOM_SETTING_PERMISSION_SECURE, ZMK_CUSTOM_SETTING_NO_CONSTRAINT);
-
-static const struct zmk_custom_setting *const settings[] = {
-    &trackball_scroll_layers,
-    &trackball_scroll_tick,
-    &trackball_invert_scroll_x,
-};
-
 static void read_stored(struct rokibo_trackball_settings *out) {
     rokibo_trackball_get_defaults(out);
-    int32_t number;
-    bool flag;
-    if (zmk_custom_setting_get_int32(&trackball_scroll_layers, &number) == 0) {
-        out->scroll_layers = number;
-    }
-    if (zmk_custom_setting_get_int32(&trackball_scroll_tick, &number) == 0) {
-        out->scroll_tick = number;
-    }
-    if (zmk_custom_setting_get_bool(&trackball_invert_scroll_x, &flag) == 0) {
-        out->invert_scroll_x = flag;
+    int32_t layers;
+    if (zmk_custom_setting_get_int32(&trackball_scroll_layers, &layers) == 0) {
+        out->scroll_layers = layers;
     }
 }
 
 static int trackball_settings_changed(const zmk_event_t *event) {
     const struct zmk_custom_setting_changed *change = as_zmk_custom_setting_changed(event);
-    bool relevant = !change;
-    for (size_t i = 0; i < ARRAY_SIZE(settings); i++) {
-        relevant |= change && change->setting == settings[i];
-    }
-    if (relevant) {
+    if (!change || change->setting == &trackball_scroll_layers) {
         struct rokibo_trackball_settings stored;
         read_stored(&stored);
         if (rokibo_trackball_set_settings(&stored) < 0) {
@@ -127,10 +95,7 @@ static int handle_get_info(rokibo_trackball_Response *resp) {
     read_stored(&current);
     rokibo_trackball_get_defaults(&defaults);
 
-    bool unsaved = false;
-    for (size_t i = 0; i < ARRAY_SIZE(settings); i++) {
-        unsaved |= zmk_custom_setting_has_unsaved_value(settings[i]);
-    }
+    bool unsaved = zmk_custom_setting_has_unsaved_value(&trackball_scroll_layers);
 
     resp->which_response_type = rokibo_trackball_Response_info_tag;
     resp->response_type.info = (rokibo_trackball_Info){
@@ -150,35 +115,25 @@ static int handle_set_config(const rokibo_trackball_SetConfigRequest *req,
         return -EINVAL;
     }
     const rokibo_trackball_Config *in = &req->config;
-    if (in->scroll_tick < 1 || in->scroll_tick > INT16_MAX ||
-        (in->scroll_layers & ~BIT_MASK(ZMK_KEYMAP_LAYERS_LEN)) != 0) {
+    if ((in->scroll_layers & ~BIT_MASK(ZMK_KEYMAP_LAYERS_LEN)) != 0) {
         return -EINVAL;
     }
 
-    const enum zmk_custom_setting_write_mode mode = ZMK_CUSTOM_SETTING_WRITE_MODE_MEMORY;
-    int ret = zmk_custom_setting_set_int32(&trackball_scroll_layers, in->scroll_layers, mode);
-    if (ret == 0) {
-        ret = zmk_custom_setting_set_int32(&trackball_scroll_tick, in->scroll_tick, mode);
-    }
-    if (ret == 0) {
-        ret = zmk_custom_setting_set_bool(&trackball_invert_scroll_x, in->invert_scroll_x, mode);
-    }
+    /* Older Studio clients still send the fixed fields in SetConfig. */
+    int ret = zmk_custom_setting_set_int32(&trackball_scroll_layers, in->scroll_layers,
+                                           ZMK_CUSTOM_SETTING_WRITE_MODE_MEMORY);
     return ret < 0 ? ret : handle_get_info(resp);
 }
 
-// Save or drop only the changed values, so unchanged ones never rewrite flash.
 static int handle_scope(bool save, rokibo_trackball_Response *resp) {
-    int first_error = 0;
-    for (size_t i = 0; i < ARRAY_SIZE(settings); i++) {
-        if (!zmk_custom_setting_has_unsaved_value(settings[i])) {
-            continue;
-        }
-        int ret = save ? zmk_custom_setting_save(settings[i]) : zmk_custom_setting_discard(settings[i]);
-        if (ret < 0 && first_error == 0) {
-            first_error = ret;
+    if (zmk_custom_setting_has_unsaved_value(&trackball_scroll_layers)) {
+        int ret = save ? zmk_custom_setting_save(&trackball_scroll_layers)
+                       : zmk_custom_setting_discard(&trackball_scroll_layers);
+        if (ret < 0) {
+            return ret;
         }
     }
-    return first_error < 0 ? first_error : handle_get_info(resp);
+    return handle_get_info(resp);
 }
 
 static void set_error(rokibo_trackball_Response *resp, const char *message) {
